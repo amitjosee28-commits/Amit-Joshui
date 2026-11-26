@@ -115,7 +115,7 @@ export default function BlogReaderPage({
     .slice(0, 3);
 
   return (
-    <div id="blog-reader-page" className="min-h-screen bg-slate-950 text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
+    <div id="blog-reader-page" className="min-h-screen bg-transparent text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-4xl mx-auto space-y-10">
         
         {/* Top Header & Navigation */}

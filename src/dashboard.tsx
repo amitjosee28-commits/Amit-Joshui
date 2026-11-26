@@ -4548,9 +4548,9 @@ export default function Dashboard() {
   );
 }
 
-// Render root element
+// Render root element when loaded directly via dashboard.html or adminloginweb11/index.html
 const container = document.getElementById("root");
-if (container) {
+if (container && !(window as any).__MAIN_ROUTER_ACTIVE__) {
   const root = createRoot(container);
   root.render(<Dashboard />);
 }

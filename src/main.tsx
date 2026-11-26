@@ -30,6 +30,7 @@ const getRouteType = () => {
 };
 
 const routeType = getRouteType();
+(window as any).__MAIN_ROUTER_ACTIVE__ = true;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -70,7 +70,7 @@ export default function BlogEditorialPage({
   const hasMore = filteredBlogs.length > visibleCount;
 
   return (
-    <div id="blog-editorial-page" className="min-h-screen bg-slate-950 text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
+    <div id="blog-editorial-page" className="min-h-screen bg-transparent text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto space-y-10">
         
         {/* Navigation & Header */}
