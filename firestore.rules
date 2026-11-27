@@ -1,0 +1,314 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Security Helpers ----------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'hwicbit@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidSiteSettings(data) {
+      return data.keys().hasAll(['siteName', 'ownerName', 'tagline', 'updatedAt'])
+        && data.keys().hasOnly([
+          'siteName', 'ownerName', 'tagline', 'roleSummary', 'heroDescription',
+          'aboutSummary', 'aboutStory', 'photoStudioUrl', 'profileImageUrl',
+          'contactEmail', 'location', 'linkedinUrl', 'githubUrl',
+          'facebookUrl', 'instagramUrl', 'seoTitle', 'seoDescription',
+          'seoKeywords', 'updatedAt'
+        ])
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 120
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.tagline is string && data.tagline.size() >= 1 && data.tagline.size() <= 160
+        && isOptionalString(data, 'roleSummary', 160)
+        && isOptionalString(data, 'heroDescription', 600)
+        && isOptionalString(data, 'aboutSummary', 800)
+        && isOptionalString(data, 'aboutStory', 4000)
+        && isOptionalString(data, 'photoStudioUrl', 300)
+        && isOptionalString(data, 'profileImageUrl', 500)
+        && isOptionalString(data, 'contactEmail', 160)
+        && isOptionalString(data, 'location', 120)
+        && isOptionalString(data, 'linkedinUrl', 300)
+        && isOptionalString(data, 'githubUrl', 300)
+        && isOptionalString(data, 'facebookUrl', 300)
+        && isOptionalString(data, 'instagramUrl', 300)
+        && isOptionalString(data, 'seoTitle', 120)
+        && isOptionalString(data, 'seoDescription', 300)
+        && isOptionalString(data, 'seoKeywords', 400)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['title', 'slug', 'category', 'summary', 'published', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'slug', 'category', 'summary', 'description',
+          'techStack', 'liveUrl', 'repoUrl', 'imageUrl',
+          'featured', 'published', 'order', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 150 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.category in ['Web Development', 'Creative Projects', 'Digital Tools', 'Experiments']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && isOptionalString(data, 'description', 3000)
+        && (!( 'techStack' in data ) || (data.techStack is list && data.techStack.size() <= 15 && (data.techStack.size() == 0 || data.techStack[0] is string)))
+        && isOptionalString(data, 'liveUrl', 300)
+        && isOptionalString(data, 'repoUrl', 300)
+        && isOptionalString(data, 'imageUrl', 500)
+        && (!( 'featured' in data ) || data.featured is bool)
+        && data.published is bool
+        && (!( 'order' in data ) || data.order is number)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll(['title', 'slug', 'category', 'content', 'published', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'title', 'slug', 'category', 'tags', 'excerpt', 'content',
+          'coverImageUrl', 'authorName', 'readingMinutes', 'published',
+          'publishedDate', 'updatedDate', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 180 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && (!( 'tags' in data ) || (data.tags is list && data.tags.size() <= 10 && (data.tags.size() == 0 || data.tags[0] is string)))
+        && isOptionalString(data, 'excerpt', 500)
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 30000
+        && isOptionalString(data, 'coverImageUrl', 500)
+        && isOptionalString(data, 'authorName', 100)
+        && (!( 'readingMinutes' in data ) || data.readingMinutes is number)
+        && data.published is bool
+        && isOptionalString(data, 'publishedDate', 40)
+        && isOptionalString(data, 'updatedDate', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEducation(data) {
+      return data.keys().hasAll(['institution', 'program', 'period', 'updatedAt'])
+        && data.keys().hasOnly(['institution', 'program', 'period', 'location', 'description', 'order', 'updatedAt'])
+        && data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 160
+        && data.program is string && data.program.size() >= 1 && data.program.size() <= 160
+        && data.period is string && data.period.size() >= 1 && data.period.size() <= 80
+        && isOptionalString(data, 'location', 120)
+        && isOptionalString(data, 'description', 800)
+        && (!( 'order' in data ) || data.order is number)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExperience(data) {
+      return data.keys().hasAll(['role', 'organization', 'period', 'updatedAt'])
+        && data.keys().hasOnly(['role', 'organization', 'period', 'type', 'description', 'order', 'updatedAt'])
+        && data.role is string && data.role.size() >= 1 && data.role.size() <= 160
+        && data.organization is string && data.organization.size() >= 1 && data.organization.size() <= 160
+        && data.period is string && data.period.size() >= 1 && data.period.size() <= 80
+        && isOptionalString(data, 'type', 60)
+        && isOptionalString(data, 'description', 1000)
+        && (!( 'order' in data ) || data.order is number)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSkill(data) {
+      return data.keys().hasAll(['name', 'category', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'category', 'level', 'order', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.category in ['Website Development', 'Tools & Technologies', 'Digital Creativity']
+        && isOptionalString(data, 'level', 40)
+        && (!( 'order' in data ) || data.order is number)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInquiry(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'subject', 'message', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200
+        && data.message is string && data.message.size() >= 10 && data.message.size() <= 4000
+        && data.status in ['new', 'reviewed', 'archived']
+        && isOptionalString(data, 'adminNote', 1000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 5 && data.email.size() <= 160
+        && isOptionalString(data, 'displayName', 120)
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // ---------- Connection Probe ----------
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    // ---------- Site Settings ----------
+    match /siteSettings/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if resource.data.ownerName is string;
+      allow create: if isValidId(docId)
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && isAdmin()
+        && isValidSiteSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin();
+    }
+
+    // ---------- Projects ----------
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isBootstrappedAdmin();
+      allow create: if isValidId(projectId)
+        && isAdmin()
+        && isValidProject(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(projectId)
+        && isAdmin()
+        && isValidProject(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(projectId) && isAdmin();
+    }
+
+    // ---------- Articles ----------
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isBootstrappedAdmin();
+      allow create: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(articleId)
+        && isAdmin()
+        && isValidArticle(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(articleId) && isAdmin();
+    }
+
+    // ---------- Education ----------
+    match /education/{educationId} {
+      allow get: if isValidId(educationId);
+      allow list: if resource.data.institution is string;
+      allow create: if isValidId(educationId)
+        && isAdmin()
+        && isValidEducation(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(educationId)
+        && isAdmin()
+        && isValidEducation(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(educationId) && isAdmin();
+    }
+
+    // ---------- Experience ----------
+    match /experience/{experienceId} {
+      allow get: if isValidId(experienceId);
+      allow list: if resource.data.role is string;
+      allow create: if isValidId(experienceId)
+        && isAdmin()
+        && isValidExperience(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(experienceId)
+        && isAdmin()
+        && isValidExperience(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(experienceId) && isAdmin();
+    }
+
+    // ---------- Skills ----------
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId);
+      allow list: if resource.data.name is string;
+      allow create: if isValidId(skillId)
+        && isAdmin()
+        && isValidSkill(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(skillId)
+        && isAdmin()
+        && isValidSkill(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(skillId) && isAdmin();
+    }
+
+    // ---------- Contact Inquiries (PII Isolated to Admin) ----------
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(inquiryId)
+        && isValidInquiry(incoming())
+        && incoming().status == 'new'
+        && !('adminNote' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(inquiryId)
+        && isAdmin()
+        && isValidInquiry(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          existing().status != 'archived' || isAdmin()
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // ---------- Authorized Admin Accounts ----------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(adminId)
+        && isBootstrappedAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(adminId)
+        && isBootstrappedAdmin()
+        && isValidAdminUser(incoming())
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(adminId) && isBootstrappedAdmin();
+    }
+  }
+}

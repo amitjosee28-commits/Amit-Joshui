@@ -1,165 +1,122 @@
-import React, { useEffect, useState } from "react";
-import { ref, onValue, runTransaction } from "firebase/database";
-import { db } from "./firebase";
-import {
-  defaultPortfolioData,
-  PortfolioData,
-} from "./utils/defaultData";
-import PortalUnderConstruction from "./components/PortalUnderConstruction";
-import CyberScannerBackground from "./components/CyberScannerBackground";
-import BlogEditorialPage from "./components/BlogEditorialPage";
-import BlogReaderPage from "./components/BlogReaderPage";
-import FormFillupModal from "./components/FormFillupModal";
-import NotFound404 from "./components/NotFound404";
+import React, { useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { Footer } from './components/layout/Footer';
+import { Navbar } from './components/layout/Navbar';
+import { PortfolioProvider } from './context/PortfolioContext';
+import { AboutPage } from './pages/AboutPage';
+import { AdminPage } from './pages/AdminPage';
+import { BlogDetailPage } from './pages/BlogDetailPage';
+import { BlogListPage } from './pages/BlogListPage';
+import { CareerHubPage } from './pages/CareerHubPage';
+import { ContactPage } from './pages/ContactPage';
+import { CoverLetterPage } from './pages/CoverLetterPage';
+import { CvBuilderPage } from './pages/CvBuilderPage';
+import { HomePage } from './pages/HomePage';
+import { NotFoundPage } from './pages/NotFoundPage';
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ToolsHubPage } from './pages/ToolsHubPage';
 
-type RouteView =
-  | { type: "home" }
-  | { type: "blog-list" }
-  | { type: "blog-detail"; slug: string }
-  | { type: "not-found" };
+type RouteMatch =
+  | { view: 'home' }
+  | { view: 'about' }
+  | { view: 'projects' }
+  | { view: 'contact' }
+  | { view: 'tools' }
+  | { view: 'cv-builder' }
+  | { view: 'cover-letter' }
+  | { view: 'career-hub'; slug?: string }
+  | { view: 'blog-list' }
+  | { view: 'blog-detail'; slug: string }
+  | { view: 'admin' }
+  | { view: 'not-found' };
 
-function parseRoute(pathname: string): RouteView {
-  const clean = pathname.replace(/\/+$/, "") || "/";
-  if (clean === "/" || clean === "/index.html") {
-    return { type: "home" };
+function matchRoute(pathname: string): RouteMatch {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/' || clean === '/index.html') return { view: 'home' };
+  if (clean === '/about') return { view: 'about' };
+  if (clean === '/projects') return { view: 'projects' };
+  if (clean === '/contact') return { view: 'contact' };
+  if (clean === '/tools') return { view: 'tools' };
+  if (clean === '/tools/cv-builder') return { view: 'cv-builder' };
+  if (clean === '/tools/cover-letter') return { view: 'cover-letter' };
+  if (clean === '/career') return { view: 'career-hub' };
+  if (clean.startsWith('/career/')) {
+    const slug = decodeURIComponent(clean.slice('/career/'.length));
+    return slug ? { view: 'career-hub', slug } : { view: 'career-hub' };
   }
-  if (clean === "/blog") {
-    return { type: "blog-list" };
+  if (clean === '/blog') return { view: 'blog-list' };
+  if (clean.startsWith('/blog/')) {
+    const slug = decodeURIComponent(clean.slice('/blog/'.length));
+    return slug ? { view: 'blog-detail', slug } : { view: 'blog-list' };
   }
-  if (clean.startsWith("/blog/")) {
-    const slug = decodeURIComponent(clean.slice("/blog/".length));
-    if (slug) return { type: "blog-detail", slug };
-  }
-  return { type: "not-found" };
+  if (clean === '/admin' || clean === '/adminloginweb11') return { view: 'admin' };
+  return { view: 'not-found' };
+}
+
+function AppShell() {
+  const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname);
+
+  useEffect(() => {
+    const onPop = () => setCurrentPath(window.location.pathname);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigate = (path: string) => {
+    const target = path.startsWith('/') ? path : `/${path}`;
+    if (target !== window.location.pathname) {
+      window.history.pushState({}, '', target);
+      setCurrentPath(target);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const matched = matchRoute(currentPath);
+
+  const renderPage = () => {
+    switch (matched.view) {
+      case 'home':
+        return <HomePage onNavigate={navigate} />;
+      case 'about':
+        return <AboutPage onNavigate={navigate} />;
+      case 'projects':
+        return <ProjectsPage onNavigate={navigate} />;
+      case 'contact':
+        return <ContactPage />;
+      case 'tools':
+        return <ToolsHubPage onNavigate={navigate} />;
+      case 'cv-builder':
+        return <CvBuilderPage />;
+      case 'cover-letter':
+        return <CoverLetterPage />;
+      case 'career-hub':
+        return <CareerHubPage slug={matched.slug} onNavigate={navigate} />;
+      case 'blog-list':
+        return <BlogListPage onNavigate={navigate} />;
+      case 'blog-detail':
+        return <BlogDetailPage slug={matched.slug} onNavigate={navigate} />;
+      case 'admin':
+        return <AdminPage />;
+      default:
+        return <NotFoundPage onNavigate={navigate} />;
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-white dark:bg-slate-950 text-[#172033] dark:text-slate-100">
+      <Navbar currentPath={currentPath} onNavigate={navigate} />
+      <main className="flex-1">{renderPage()}</main>
+      <Footer onNavigate={navigate} />
+    </div>
+  );
 }
 
 export default function App() {
-  const [data, setData] = useState<PortfolioData>(defaultPortfolioData);
-  const [route, setRoute] = useState<RouteView>(() =>
-    parseRoute(window.location.pathname)
-  );
-  const [formModalState, setFormModalState] = useState<{
-    isOpen: boolean;
-    title: string;
-    targetId: string;
-  }>({ isOpen: false, title: "", targetId: "" });
-
-  useEffect(() => {
-    document.documentElement.classList.add("dark");
-  }, []);
-
-  useEffect(() => {
-    const handlePopState = () => {
-      setRoute(parseRoute(window.location.pathname));
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const formTarget = params.get("form");
-    if (formTarget) {
-      setFormModalState({
-        isOpen: true,
-        title: params.get("title") || "Online Application Form",
-        targetId: formTarget,
-      });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!db) return;
-    try {
-      const portfolioRef = ref(db, "portfolio");
-      const unsubscribe = onValue(
-        portfolioRef,
-        (snapshot) => {
-          if (snapshot.exists()) {
-            const val = snapshot.val();
-            setData((prev) => ({
-              ...prev,
-              ...val,
-              blogs: { ...prev.blogs, ...(val.blogs || {}) },
-            }));
-          }
-        },
-        () => {}
-      );
-
-      if (!sessionStorage.getItem("aj_visit_counted")) {
-        sessionStorage.setItem("aj_visit_counted", "1");
-        runTransaction(ref(db, "site_stats/visits"), (curr) => (curr || 0) + 1).catch(
-          () => {}
-        );
-      }
-
-      return () => unsubscribe();
-    } catch {
-      // Fallback to default data if offline
-    }
-  }, []);
-
-  const navigateTo = (path: string) => {
-    window.history.pushState({}, "", path);
-    setRoute(parseRoute(path));
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const blogList = data.blogs?.list || defaultPortfolioData.blogs.list;
-
-  if (route.type === "not-found") {
-    return <NotFound404 onNavigate={(p) => navigateTo(p)} />;
-  }
-
-  if (route.type === "blog-list") {
-    return (
-      <div className="relative min-h-screen bg-[#030608] text-slate-100 overflow-x-hidden">
-        <CyberScannerBackground domainLabel="amitjoshi.info.np" />
-        <div className="relative z-10">
-          <BlogEditorialPage
-            blogs={blogList}
-            onSelectBlog={(blog) => navigateTo(`/blog/${blog.slug || blog.id}`)}
-            onNavigateHome={() => navigateTo("/")}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  if (route.type === "blog-detail") {
-    const matchedBlog = blogList.find(
-      (b) => b.slug === route.slug || b.id === route.slug
-    );
-    if (!matchedBlog) {
-      return <NotFound404 onNavigate={(p) => navigateTo(p)} />;
-    }
-    return (
-      <div className="relative min-h-screen bg-[#030608] text-slate-100 overflow-x-hidden">
-        <CyberScannerBackground domainLabel="amitjoshi.info.np" />
-        <div className="relative z-10">
-          <BlogReaderPage
-            blog={matchedBlog}
-            allBlogs={blogList}
-            onNavigateBack={() => navigateTo("/blog")}
-            onSelectBlog={(b) => navigateTo(`/blog/${b.slug || b.id}`)}
-          />
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <>
-      <PortalUnderConstruction domainLabel="amitjoshi.info.np" />
-      <FormFillupModal
-        isOpen={formModalState.isOpen}
-        formTitle={formModalState.title}
-        targetId={formModalState.targetId}
-        onClose={() =>
-          setFormModalState({ isOpen: false, title: "", targetId: "" })
-        }
-      />
-    </>
+    <ErrorBoundary>
+      <PortfolioProvider>
+        <AppShell />
+      </PortfolioProvider>
+    </ErrorBoundary>
   );
 }
